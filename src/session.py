@@ -271,7 +271,6 @@ class SessionConfig:
 
     capture_dir: str = "/tmp/sony-remote"
     serial: Optional[str] = None
-    retention_max_files: int = 200
     # Whether a capture candidate must be named like the body names stills
     # (`DSCnnnnn.<ext>`). Together with the file-format extension check this is
     # what stops another program's file in `capture_dir` being returned as the
@@ -406,7 +405,6 @@ class CameraSession:
         self._logger = logger
         self._store = CaptureStore(
             config.capture_dir,
-            config.retention_max_files,
             logger=logger,
             strict_names=config.strict_capture_names,
         )
@@ -727,7 +725,7 @@ class CameraSession:
         """Run `fn` on the owner thread without requiring a connection.
 
         For the filesystem-only commands (list / cleanup / delete / counter).
-        They go through the queue anyway so that retention can't delete a file
+        They go through the queue anyway so that a delete can't remove a file
         a capture is still settling.
         """
         return self._submit(name, fn, requires_connection=False)
@@ -1170,10 +1168,9 @@ class CameraSession:
             sizes[path] = size
 
         count = self._store.increment_capture_count()
-        # Retention only ever touches files this module recorded writing, so
-        # the record has to be made before the prune that follows.
+        # Nothing is pruned here: a capture stays on disk until whoever
+        # uploads it (or an operator) deletes it by path.
         self._store.record_written(paths)
-        removed = self._store.prune()
         primary = primary_file(paths)
         duration = time.monotonic() - started
 
@@ -1183,8 +1180,7 @@ class CameraSession:
             "info",
             f"capture #{count} -> {primary} ({sizes.get(primary, 0)} bytes) in "
             f"{duration:.2f}s; focus={state['focus_position']} "
-            f"settings={state['settings']}"
-            + (f"; retention removed {len(removed)}" if removed else ""),
+            f"settings={state['settings']}",
         )
 
         return {

@@ -6,7 +6,7 @@ The contract between this module and the Sony Camera Remote SDK ("CrSDK").
 Everything above this file is pure Python and knows nothing about Sony's C++
 API; everything below it is either the ``_crsdk`` pybind11 extension
 (``native.py``) or the simulated device (``fake.py``). The whole module -
-capture flow, focus retry, reconnect state machine, retention - is exercised in
+capture flow, focus retry, reconnect state machine - is exercised in
 tests against ``FakeCamera``, which is only possible because the seam is here
 and it is narrow.
 

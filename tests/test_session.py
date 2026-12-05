@@ -536,13 +536,11 @@ class TestCapture:
         assert elapsed < 2.0, "capture should fail on disconnect, not wait for the timeout"
         assert "during capture" in str(exc.value)
 
-    def test_retention_runs_after_each_capture(self, make_session, fake, capture_dir):
-        session = make_session(fake, retention_max_files=2)
-        assert wait_until(lambda: session.connected)
-
-        for _ in range(4):
+    def test_a_capture_never_deletes_an_earlier_one(self, session):
+        # No retention: every capture stays until it is deleted by path.
+        for _ in range(6):
             session.capture()
-        assert len(session.store.list_images()) == 2
+        assert len(session.store.list_images()) == 6
 
     def test_captures_serialize(self, session, fake):
         # Concurrent DoCommands queue. One owner thread makes that structural,
@@ -719,34 +717,6 @@ class TestSharedCaptureDir:
         # Exactly as many as expected: no choice, no warning.
         assert session._choose_candidates(diffed[:1], [], 1) == diffed[:1]
         assert logger.text("warning").count("new files appeared") == 3
-
-    def test_retention_never_deletes_foreign_files(self, make_session, fake, capture_dir):
-        fake.foreign_files = ["DSC00432.jpg"]
-        session = make_session(fake, retention_max_files=2)
-        assert wait_until(lambda: session.connected)
-
-        for _ in range(4):
-            session.capture()
-
-        foreign = os.path.join(capture_dir, "DSC00432.jpg")
-        assert os.path.exists(foreign)
-        owned = [os.path.basename(p) for p in session.store.list_owned()]
-        assert owned == ["DSC00003.ARW", "DSC00004.ARW"]
-        assert len(session.store.list_images()) == 3
-
-    def test_retention_only_counts_our_own_files(self, make_session, fake, capture_dir):
-        # Strangers don't eat into the budget either: with two of theirs
-        # present and max_files=2, both of ours stay.
-        fake.foreign_files = ["DSC00432.jpg", "DSC00433.jpg"]
-        session = make_session(fake, retention_max_files=2)
-        assert wait_until(lambda: session.connected)
-
-        session.capture()
-        session.capture()
-
-        assert len(session.store.list_owned()) == 2
-        assert len(session.store.list_images()) == 4
-
 
 
 # ----------------------------------------------------------------------
