@@ -204,19 +204,38 @@ class CommandHandler:
         return await _to_thread(self._session.run_offline, "delete", _work)
 
     async def _cmd_cleanup(self, opts: Mapping[str, Any]) -> Dict[str, ValueTypes]:
-        """Empty `capture_dir` to reclaim disk. `dry_run` reports without
-        deleting. Same shape as ptp's `cleanup`."""
-        dry_run = bool(opts.get("dry_run", False))
+        """Empty `capture_dir` to reclaim disk - only when told `force: true`.
+
+        This deletes every still in the directory whether or not it has been
+        uploaded, so it is an operator's deliberate act, never a default:
+        without `force` (and for `dry_run`) it only reports what would go.
+        Same response shape as ptp's `cleanup`, plus `forced`.
+        """
+        force = opts.get("force") is True
+        dry_run = bool(opts.get("dry_run", False)) or not force
 
         def _work() -> Dict[str, ValueTypes]:
             files = self._session.store.list_images()
             removed = files if dry_run else self._session.store.remove(files)
-            return {
+            if not dry_run and removed:
+                self._logger.warning(
+                    f"cleanup: force-deleted {len(removed)} file(s) from "
+                    f"{self._session.capture_dir} without checking whether "
+                    "they were uploaded"
+                )
+            result: Dict[str, ValueTypes] = {
                 "directory": self._session.capture_dir,
                 "removed": [os.path.basename(p) for p in removed],
                 "count": len(removed),
                 "dry_run": dry_run,
+                "forced": force and not dry_run,
             }
+            if not force and not opts.get("dry_run"):
+                result["note"] = (
+                    "nothing was deleted: `cleanup` removes files that may not "
+                    "have been uploaded, so it needs `force: true`"
+                )
+            return result
 
         return await _to_thread(self._session.run_offline, "cleanup", _work)
 

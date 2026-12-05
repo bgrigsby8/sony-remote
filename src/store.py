@@ -2,8 +2,8 @@
 store.py
 --------
 Everything about `capture_dir`: what's in it, what's new, when a file is
-finished being written, what to delete, and how many times the shutter has
-fired.
+finished being written, which files are ours, and how many times the shutter
+has fired.
 
 The camera writes into this directory behind our back (the SDK does the actual
 file I/O once `set_save_destination` points at it), so this module is written
@@ -17,7 +17,14 @@ SDK's `file_written` was returned as the capture (the real `DSC00470.ARW`
 landed unreported, and retention later deleted the other component's files).
 So a file is only ever *this module's* if it passes two filters - the extension
 the body's current file format can produce, and the camera's `DSCnnnnn.<ext>`
-naming - and retention only counts files this module itself recorded writing.
+naming.
+
+This module never deletes a capture on its own. It used to keep only the newest
+N stills, and on a rig whose upload queue was running hours behind that deleted
+RAWs before they had uploaded. A capture now leaves the directory only when a
+caller asks for it by path (`remove`, from the `delete` command) or an operator
+runs `cleanup` with `force`. Whoever uploads the files is responsible for
+removing them afterwards.
 
 All of it is blocking filesystem work and all of it runs on the session's owner
 thread.
@@ -122,12 +129,10 @@ class CaptureStore:
     def __init__(
         self,
         directory: str,
-        max_files: int = 200,
         logger=None,
         strict_names: bool = True,
     ):
         self.directory = directory
-        self.max_files = int(max_files)
         # Whether a capture candidate must also look like `DSCnnnnn.<ext>`.
         # Off only for a body configured with a custom file-name prefix.
         self.strict_names = bool(strict_names)
@@ -226,7 +231,7 @@ class CaptureStore:
         """Remember `paths` as captures this module produced.
 
         Called once per successful capture; the basenames go into the state
-        file so retention still knows what is ours after a restart.
+        file so `list_owned` still knows what is ours after a restart.
         """
         self._load_state()
         added = False
@@ -253,38 +258,6 @@ class CaptureStore:
             self._save_state()
         present.sort(key=lambda p: (_safe_mtime(p), p))
         return present
-
-    def prune(self) -> List[str]:
-        """Delete the oldest of *our* captures beyond `max_files`. Returns what went.
-
-        Only files this module recorded writing (`record_written`) are counted
-        or deleted, so the state file, anything an operator dropped in the
-        directory, and another component's output in a shared directory all
-        survive - retention must never reach past this module's own work.
-        `max_files <= 0` disables retention entirely.
-        """
-        if self.max_files <= 0:
-            return []
-        owned = self.list_owned()
-        excess = len(owned) - self.max_files
-        if excess <= 0:
-            return []
-
-        removed = []
-        for path in owned[:excess]:
-            try:
-                os.remove(path)
-                removed.append(path)
-            except OSError as exc:
-                self._log("warning", f"could not remove {path}: {exc}")
-        if removed:
-            self._forget(removed)
-            self._log(
-                "info",
-                f"retention: removed {len(removed)} file(s) from {self.directory} "
-                f"(max_files={self.max_files})",
-            )
-        return removed
 
     def remove(self, paths: List[str]) -> List[str]:
         """Delete specific files, ignoring ones already gone."""
@@ -348,19 +321,8 @@ class CaptureStore:
             written = state.get("written")
             if written is None:
                 # A state file from before ownership tracking. Nothing already
-                # here is provably ours, so nothing already here is ever pruned:
-                # the operator decides what to do with it (`cleanup` empties
-                # the directory), and retention applies from this shot on.
+                # here is provably ours, so none of it is listed as owned.
                 self._written = []
-                legacy = len(self.list_images())
-                if legacy:
-                    self._log(
-                        "warning",
-                        f"retention: {legacy} pre-existing image(s) in "
-                        f"{self.directory} predate ownership tracking and will "
-                        "not be pruned; delete them by hand or with `cleanup` "
-                        "if they are this module's",
-                    )
             else:
                 self._written = [str(n) for n in written if isinstance(n, str)]
         except FileNotFoundError:

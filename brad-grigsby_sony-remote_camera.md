@@ -14,7 +14,6 @@ work, but only the A7R V is verified.
   "serial": "",
   "crsdk_archive": "/home/viam/CrSDK_v2.02.00_Linux64PC.zip",
   "capture_dir": "/tmp/sony-remote",
-  "retention_max_files": 200,
   "strict_capture_names": true,
   "live_view_max_fps": 10,
   "connect_timeout_s": 10,
@@ -41,8 +40,8 @@ Every attribute is optional.
 |---|---|---|---|
 | `serial` | string | — | Which body to claim. Required if more than one Sony camera is on USB; with two cameras and no `serial`, the component refuses to connect and says so in `get_status.last_error` rather than picking one at random. Matched exactly or as a suffix. |
 | `crsdk_archive` | string | — | Path to the Camera Remote SDK zip downloaded from Sony (or an extracted copy). On configure, the module installs the SDK's runtime libraries from it into `/opt/sony-crsdk` if they aren't there yet, then never touches it again — the attribute can stay in the config. Sony's licence keeps these libraries out of the module itself; this automates the one manual install step (see the README's "Machine setup"). |
-| `capture_dir` | string | `/tmp/sony-remote` | Where the SDK writes stills. Created if missing. **Must be exclusive to this module** — nothing else should write here (see below). The module owns retention here. `~` is expanded. |
-| `retention_max_files` | number | `200` | After each capture, delete the oldest of *this module's own* stills beyond this count. `0` disables retention. Only files the module recorded writing (tracked in its state file) are counted or deleted; anything else in the directory — non-image files, the state file, another program's output, stills from before this tracking existed — is never touched. |
+| `capture_dir` | string | `/tmp/sony-remote` | Where the SDK writes stills. Created if missing. **Must be exclusive to this module** — nothing else should write here (see below). The module never deletes from here on its own. `~` is expanded. |
+| `retention_max_files` | number | — | **Ignored.** Kept only so old configs still load (a warning is logged). The module used to delete its oldest stills beyond this count, which removed RAWs that had not uploaded yet. Captures now stay until `delete` or `cleanup` with `force: true` removes them. |
 | `strict_capture_names` | boolean | `true` | Only accept a new file as the capture if it is named the way Sony bodies name stills, `DSCnnnnn.<ext>` (an AdobeRGB body's `_DSC` prefix included), on top of the always-on check that its extension matches the current `file_format`. Set `false` only for a body configured with a custom file-name prefix. |
 | `live_view_max_fps` | number | `10` | Ceiling on how often live view is actually fetched from the camera. `get_images` calls inside the interval return the cached frame without a USB round trip. |
 | `connect_timeout_s` | number | `10` | Per-attempt connection timeout. Failures retry forever with capped exponential backoff. |
@@ -169,7 +168,9 @@ the audit trail when someone questions an image.
 
 `ptp` compatibility. See the table in [README.md](README.md#compatibility-with-ptp)
 for how each differs on a direct-to-host camera. Response shapes are identical to
-`ptp`'s.
+`ptp`'s, with one difference: `cleanup` deletes only when called with
+`{"cleanup": {"force": true}}`. Without `force` it reports what it would remove
+and deletes nothing, because it cannot tell whether a file has been uploaded.
 
 ### `get_focus_position`
 

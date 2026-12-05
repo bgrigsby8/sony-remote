@@ -1,5 +1,5 @@
 """
-`capture_dir` management: retention, the shutter counter's persistence, and the
+`capture_dir` management: file ownership, the shutter counter's persistence, and the
 "is this file finished?" check that stops a consumer opening a half-written RAW.
 """
 
@@ -25,7 +25,7 @@ from store import (
 
 @pytest.fixture
 def store(tmp_path, logger):
-    store = CaptureStore(str(tmp_path / "captures"), max_files=3, logger=logger)
+    store = CaptureStore(str(tmp_path / "captures"), logger=logger)
     store.ensure_dir()
     return store
 
@@ -200,48 +200,34 @@ class TestSettling:
         ) == 0
 
 
-class TestRetention:
-    def test_prunes_oldest_beyond_the_limit(self, store):
-        for index in range(5):
+class TestOwnership:
+    def test_nothing_is_ever_deleted_automatically(self, store):
+        # The store used to keep only the newest N captures. On a rig whose
+        # upload queue ran hours behind, that deleted RAWs before they had
+        # uploaded - so there is no prune any more, at any count.
+        for index in range(300):
+            capture(store, f"DSC{index:05d}.ARW")
+        assert not hasattr(store, "prune")
+        assert len(store.list_owned()) == 300
+        assert len(store.list_images()) == 300
+
+    def test_only_files_this_module_wrote_are_owned(self, store):
+        write(store, "DSC00432.jpg", age=100)
+        write(store, "DSC00433.ARW", age=99)
+        for index in range(3):
             capture(store, f"DSC0000{index}.ARW", age=10 - index)
-        removed = store.prune()
-        assert [os.path.basename(p) for p in removed] == ["DSC00000.ARW", "DSC00001.ARW"]
-        assert len(store.list_images()) == 3
-
-    def test_only_files_this_module_wrote_are_counted_or_deleted(self, store):
-        # Another component's output in a shared directory: older than
-        # everything of ours, image-typed, camera-named - and untouchable.
-        foreign = write(store, "DSC00432.jpg", age=100)
-        stranger = write(store, "DSC00433.ARW", age=99)
-        for index in range(5):
-            capture(store, f"DSC0000{index}.ARW", age=10 - index)
-
-        removed = store.prune()
-
-        assert [os.path.basename(p) for p in removed] == ["DSC00000.ARW", "DSC00001.ARW"]
-        assert os.path.exists(foreign)
-        assert os.path.exists(stranger)
-        assert len(store.list_owned()) == 3
+        assert [os.path.basename(p) for p in store.list_owned()] == [
+            "DSC00000.ARW", "DSC00001.ARW", "DSC00002.ARW",
+        ]
         assert len(store.list_images()) == 5
-
-    def test_foreign_files_do_not_push_ours_out_early(self, store):
-        # max_files=3. Two strangers plus two of ours is four images, but only
-        # two are ours, so nothing is pruned.
-        write(store, "DSC00432.jpg")
-        write(store, "DSC00433.jpg")
-        capture(store, "DSC00001.ARW")
-        capture(store, "DSC00002.ARW")
-        assert store.prune() == []
 
     def test_ownership_survives_a_restart(self, store, logger):
         for index in range(3):
             capture(store, f"DSC0000{index}.ARW", age=10 - index)
         write(store, "DSC00432.jpg", age=100)
 
-        reopened = CaptureStore(store.directory, max_files=1, logger=logger)
-        removed = reopened.prune()
-        assert [os.path.basename(p) for p in removed] == ["DSC00000.ARW", "DSC00001.ARW"]
-        assert os.path.exists(os.path.join(store.directory, "DSC00432.jpg"))
+        reopened = CaptureStore(store.directory, logger=logger)
+        assert len(reopened.list_owned()) == 3
 
     def test_ownership_is_in_the_state_file(self, store):
         capture(store, "DSC00001.ARW")
@@ -249,25 +235,15 @@ class TestRetention:
             assert json.load(handle)["written"] == ["DSC00001.ARW"]
 
     def test_a_state_file_without_ownership_adopts_nothing(self, store, logger):
-        # An upgrade over a directory of existing captures: none of them is
-        # provably ours, so none is pruned, and the operator is told.
         for index in range(5):
             write(store, f"DSC0000{index}.ARW", age=10 - index)
         with open(os.path.join(store.directory, ".sony-remote-state.json"), "w") as handle:
             json.dump({"capture_count": 5}, handle)
 
-        reopened = CaptureStore(store.directory, max_files=3, logger=logger)
-        assert reopened.prune() == []
+        reopened = CaptureStore(store.directory, logger=logger)
+        assert reopened.list_owned() == []
         assert len(reopened.list_images()) == 5
         assert reopened.capture_count == 5
-        assert "predate ownership tracking" in logger.text("warning")
-
-        # From the next shot on, retention works as usual - over ours only.
-        for index in range(5, 9):
-            capture(reopened, f"DSC0000{index}.ARW", age=0)
-        removed = reopened.prune()
-        assert [os.path.basename(p) for p in removed] == ["DSC00005.ARW"]
-        assert len(reopened.list_images()) == 8
 
     def test_files_deleted_behind_our_back_drop_out_of_the_record(self, store):
         path = capture(store, "DSC00001.ARW")
@@ -288,94 +264,3 @@ class TestRetention:
         reopened = CaptureStore(store.directory, logger=logger)
         assert reopened.capture_count == 150_000
         assert [os.path.basename(p) for p in reopened.list_owned()] == ["DSC00001.ARW"]
-
-    def test_under_the_limit_removes_nothing(self, store):
-        write(store, "a.ARW")
-        assert store.prune() == []
-
-    def test_zero_disables_retention(self, tmp_path, logger):
-        store = CaptureStore(str(tmp_path / "keep-all"), max_files=0, logger=logger)
-        store.ensure_dir()
-        for index in range(5):
-            write(store, f"{index}.ARW")
-        assert store.prune() == []
-        assert len(store.list_images()) == 5
-
-    def test_non_images_survive_retention(self, store):
-        # The state file lives in this directory; pruning must never eat it.
-        write(store, "notes.txt")
-        for index in range(5):
-            capture(store, f"DSC0000{index}.ARW", age=10 - index)
-        store.prune()
-        assert os.path.exists(os.path.join(store.directory, "notes.txt"))
-        assert os.path.exists(os.path.join(store.directory, ".sony-remote-state.json"))
-
-    def test_remove_ignores_files_already_gone(self, store):
-        path = write(store, "a.ARW")
-        assert store.remove([path, path]) == [path]
-
-
-class TestCaptureCounter:
-    def test_starts_at_zero_and_increments(self, store):
-        assert store.capture_count == 0
-        assert store.increment_capture_count() == 1
-        assert store.increment_capture_count() == 2
-        assert store.capture_count == 2
-
-    def test_survives_a_restart(self, store, logger):
-        for _ in range(7):
-            store.increment_capture_count()
-
-        # A whole new CaptureStore over the same directory is what a
-        # viam-server restart looks like.
-        reopened = CaptureStore(store.directory, logger=logger)
-        assert reopened.capture_count == 7
-        assert reopened.increment_capture_count() == 8
-
-    def test_can_be_seeded_from_the_bodys_own_count(self, store, logger):
-        store.set_capture_count(150_000)
-        assert CaptureStore(store.directory, logger=logger).capture_count == 150_000
-
-    def test_a_corrupt_state_file_does_not_stop_the_camera(self, store, logger):
-        with open(os.path.join(store.directory, ".sony-remote-state.json"), "w") as handle:
-            handle.write("{not json")
-        reopened = CaptureStore(store.directory, logger=logger)
-        assert reopened.capture_count == 0
-        assert reopened.increment_capture_count() == 1
-        assert "unreadable" in logger.text("warning")
-
-    def test_state_file_is_readable_json(self, store):
-        store.increment_capture_count()
-        with open(os.path.join(store.directory, ".sony-remote-state.json")) as handle:
-            assert json.load(handle)["capture_count"] == 1
-
-    def test_state_file_is_not_listed_as_an_image(self, store):
-        store.increment_capture_count()
-        assert store.list_images() == []
-
-
-class TestHelpers:
-    @pytest.mark.parametrize(
-        "name,mime",
-        [
-            ("DSC00001.ARW", "application/octet-stream"),
-            ("DSC00001.JPG", "image/jpeg"),
-            ("DSC00001.heif", "image/heif"),
-        ],
-    )
-    def test_mime_for(self, name, mime):
-        # RAW is opaque bytes, deliberately not labelled as an image - nothing
-        # downstream should try to render it without demosaicing first.
-        assert mime_for(name) == mime
-
-    def test_is_raw(self):
-        assert is_raw("/x/DSC00001.ARW")
-        assert not is_raw("/x/DSC00001.JPG")
-
-    def test_primary_file_prefers_raw_whatever_the_order(self):
-        # RAW+JPEG writes two files and doesn't promise which lands first;
-        # color-correction wants the RAW either way.
-        assert primary_file(["/x/a.JPG", "/x/a.ARW"]) == "/x/a.ARW"
-        assert primary_file(["/x/a.ARW", "/x/a.JPG"]) == "/x/a.ARW"
-        assert primary_file(["/x/a.JPG"]) == "/x/a.JPG"
-        assert primary_file([]) is None

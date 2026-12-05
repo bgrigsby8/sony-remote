@@ -71,7 +71,6 @@ from session import (
 # `reconfigure` and the README can't drift apart.
 _DEFAULTS: Dict[str, Any] = {
     "capture_dir": "/tmp/sony-remote",
-    "retention_max_files": 200,
     "strict_capture_names": True,
     "live_view_max_fps": 10.0,
     "connect_timeout_s": 10.0,
@@ -175,7 +174,8 @@ class Camera(CameraBase, EasyResource):
         retention = attrs.get("retention_max_files")
         if retention is not None and (not _is_number(retention) or retention < 0):
             raise ValueError(
-                "`retention_max_files` must be a non-negative number (0 disables retention)"
+                "`retention_max_files` must be a non-negative number (it is "
+                "ignored: this module no longer deletes captures on its own)"
             )
 
         strict_names = attrs.get("strict_capture_names")
@@ -344,12 +344,22 @@ class Camera(CameraBase, EasyResource):
             value = attrs.get(key)
             return _DEFAULTS.get(key) if value is None else value
 
+        if attrs.get("retention_max_files"):
+            # Still accepted so an old config keeps loading, but it does
+            # nothing: count-based retention deleted RAWs that were waiting to
+            # upload.
+            self.logger.warning(
+                "`retention_max_files` is ignored: this module no longer "
+                "deletes captures on its own. Remove it from the config; "
+                "captures are deleted by whoever uploads them, or by the "
+                "`delete` / `cleanup` commands"
+            )
+
         serial = attrs.get("serial")
         self._binding_kind = str(attr("binding"))
         self._session_config = SessionConfig(
             capture_dir=os.path.expanduser(str(attr("capture_dir"))),
             serial=(str(serial).strip() or None) if serial else None,
-            retention_max_files=int(attr("retention_max_files")),
             strict_capture_names=bool(attr("strict_capture_names")),
             live_view_max_fps=float(attr("live_view_max_fps")),
             connect_timeout_s=float(attr("connect_timeout_s")),

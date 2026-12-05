@@ -250,15 +250,28 @@ class TestPtpContract:
         result = (await camera.do_command({"list_files": {"new_only": True}}))["list_files"]
         assert result["count"] == 1
 
-    async def test_cleanup_dry_run_then_real(self, camera):
+    async def test_cleanup_needs_force_to_delete(self, camera):
         await camera.do_command({"capture": {}})
         dry = (await camera.do_command({"cleanup": {"dry_run": True}}))["cleanup"]
         assert dry["count"] == 1
         assert dry["dry_run"] is True
         assert os.listdir(camera._session.capture_dir)
 
-        wet = (await camera.do_command({"cleanup": {}}))["cleanup"]
+        # Without `force` nothing goes: these files may not have uploaded.
+        plain = (await camera.do_command({"cleanup": {}}))["cleanup"]
+        assert plain["dry_run"] is True
+        assert plain["forced"] is False
+        assert "force" in plain["note"]
+        assert (await camera.do_command({"list_files": {}}))["list_files"]["count"] == 1
+
+        # `dry_run` wins over `force`.
+        both = (await camera.do_command({"cleanup": {"force": True, "dry_run": True}}))["cleanup"]
+        assert both["forced"] is False
+        assert (await camera.do_command({"list_files": {}}))["list_files"]["count"] == 1
+
+        wet = (await camera.do_command({"cleanup": {"force": True}}))["cleanup"]
         assert wet["count"] == 1
+        assert wet["forced"] is True
         assert (await camera.do_command({"list_files": {}}))["list_files"]["count"] == 0
 
     async def test_delete_accepts_both_shapes(self, camera):

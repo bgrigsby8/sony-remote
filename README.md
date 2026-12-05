@@ -155,7 +155,6 @@ non-goal.
   "serial": "",
   "crsdk_archive": "/home/viam/CrSDK_v2.02.00_Linux64PC.zip",
   "capture_dir": "/tmp/sony-remote",
-  "retention_max_files": 200,
   "live_view_max_fps": 10,
   "connect_timeout_s": 10,
   "capture_timeout_s": 15,
@@ -189,11 +188,14 @@ Three behaviours worth knowing up front:
 - **`capture_dir` is this module's alone.** Don't share it with another
   component's output directory (`color-correction`'s `output_dir` in
   particular). `capture` finds the still by diffing the directory when the SDK
-  doesn't name the file, and retention deletes what's over the limit; both are
-  filtered to the camera's own `DSCnnnnn.<ext>` files of the current
-  `file_format`, and retention to files this module recorded writing, but a
-  shared directory still means warnings on ambiguous shots and files nobody
-  prunes. Details in the model README.
+  doesn't name the file; that is filtered to the camera's own
+  `DSCnnnnn.<ext>` files of the current `file_format`, but a shared directory
+  still means warnings on ambiguous shots. Details in the model README.
+- **Captures are never deleted automatically.** The module used to keep only
+  the newest 200 stills, which deleted RAWs still waiting in a slow upload
+  queue. Now a file leaves `capture_dir` only through `delete` (by path) or
+  `cleanup` with `force: true`. Whatever uploads the files must delete them
+  afterwards, and something must watch free disk space.
 
 ## Compatibility with `ptp`
 
@@ -224,7 +226,7 @@ src/
   session.py              THE OWNER THREAD: connection state machine, capture
                           flow, focus retry, serialization
   settings.py             "f/11" <-> 1100, "1/160" <-> 0x000100A0, ...
-  store.py                capture_dir: retention, shutter counter, file settling
+  store.py                capture_dir: file ownership, shutter counter, file settling
   binding/
     interface.py          the CameraBinding contract + typed errors
     native.py             CameraBinding over the _crsdk extension
