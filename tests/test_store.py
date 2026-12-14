@@ -72,11 +72,12 @@ class TestListing:
 
     def test_new_files_are_ordered_oldest_first(self, store):
         before = store.snapshot()
-        write(store, "DSC00002.ARW", age=1)
-        write(store, "DSC00001.ARW", age=2)
+        # Ages run against the names, so sorting by name would fail this.
+        write(store, "DSC00001.ARW", age=1)
+        write(store, "DSC00002.ARW", age=2)
         assert [os.path.basename(p) for p in store.new_files_since(before)] == [
-            "DSC00001.ARW",
             "DSC00002.ARW",
+            "DSC00001.ARW",
         ]
 
     def test_missing_directory_is_empty_not_an_error(self, tmp_path, logger):
@@ -258,9 +259,79 @@ class TestOwnership:
         with open(os.path.join(store.directory, ".sony-remote-state.json")) as handle:
             assert json.load(handle)["written"] == []
 
+    def test_remove_ignores_files_already_gone(self, store):
+        path = write(store, "a.ARW")
+        assert store.remove([path, path]) == [path]
+
     def test_seeding_the_counter_keeps_ownership(self, store, logger):
         capture(store, "DSC00001.ARW")
         store.set_capture_count(150_000)
         reopened = CaptureStore(store.directory, logger=logger)
         assert reopened.capture_count == 150_000
         assert [os.path.basename(p) for p in reopened.list_owned()] == ["DSC00001.ARW"]
+
+
+class TestCaptureCounter:
+    def test_starts_at_zero_and_increments(self, store):
+        assert store.capture_count == 0
+        assert store.increment_capture_count() == 1
+        assert store.increment_capture_count() == 2
+        assert store.capture_count == 2
+
+    def test_survives_a_restart(self, store, logger):
+        for _ in range(7):
+            store.increment_capture_count()
+
+        # A whole new CaptureStore over the same directory is what a
+        # viam-server restart looks like.
+        reopened = CaptureStore(store.directory, logger=logger)
+        assert reopened.capture_count == 7
+        assert reopened.increment_capture_count() == 8
+
+    def test_can_be_seeded_from_the_bodys_own_count(self, store, logger):
+        store.set_capture_count(150_000)
+        assert CaptureStore(store.directory, logger=logger).capture_count == 150_000
+
+    def test_a_corrupt_state_file_does_not_stop_the_camera(self, store, logger):
+        with open(os.path.join(store.directory, ".sony-remote-state.json"), "w") as handle:
+            handle.write("{not json")
+        reopened = CaptureStore(store.directory, logger=logger)
+        assert reopened.capture_count == 0
+        assert reopened.increment_capture_count() == 1
+        assert "unreadable" in logger.text("warning")
+
+    def test_state_file_is_readable_json(self, store):
+        store.increment_capture_count()
+        with open(os.path.join(store.directory, ".sony-remote-state.json")) as handle:
+            assert json.load(handle)["capture_count"] == 1
+
+    def test_state_file_is_not_listed_as_an_image(self, store):
+        store.increment_capture_count()
+        assert store.list_images() == []
+
+
+class TestHelpers:
+    @pytest.mark.parametrize(
+        "name,mime",
+        [
+            ("DSC00001.ARW", "application/octet-stream"),
+            ("DSC00001.JPG", "image/jpeg"),
+            ("DSC00001.heif", "image/heif"),
+        ],
+    )
+    def test_mime_for(self, name, mime):
+        # RAW is opaque bytes, deliberately not labelled as an image - nothing
+        # downstream should try to render it without demosaicing first.
+        assert mime_for(name) == mime
+
+    def test_is_raw(self):
+        assert is_raw("/x/DSC00001.ARW")
+        assert not is_raw("/x/DSC00001.JPG")
+
+    def test_primary_file_prefers_raw_whatever_the_order(self):
+        # RAW+JPEG writes two files and doesn't promise which lands first;
+        # color-correction wants the RAW either way.
+        assert primary_file(["/x/a.JPG", "/x/a.ARW"]) == "/x/a.ARW"
+        assert primary_file(["/x/a.ARW", "/x/a.JPG"]) == "/x/a.ARW"
+        assert primary_file(["/x/a.JPG"]) == "/x/a.JPG"
+        assert primary_file([]) is None

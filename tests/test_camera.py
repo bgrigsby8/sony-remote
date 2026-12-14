@@ -390,7 +390,7 @@ class TestDispatch:
             == before - 2 * camera.fake.near_far_units_per_step
         )
         for bad in (0, 8, -8, 1.5, "near", None):
-            with pytest.raises(Exception):
+            with pytest.raises(ValueError):
                 await camera.do_command({"focus_near_far": {"step": bad}})
 
     async def test_trace_focus_read_validates_and_reports(self, camera):
@@ -459,11 +459,13 @@ class TestZoomDispatch:
                     {"zoom_drive": {"speed": 1.5}}, {"zoom_drive": {}},
                     {"zoom_drive": {"speed": 1, "duration_s": -1}},
                     {"zoom_preset_save": {"slot": 256}}, {"zoom_preset_load": {}}):
-            with pytest.raises(Exception):
+            with pytest.raises(ValueError):
                 await camera.do_command(bad)
 
     async def test_set_property_raw_is_unsupported_on_the_fake(self, camera):
-        with pytest.raises(Exception):
+        # The binding's own refusal: proof the command was dispatched and its
+        # hex `value_type` parsed, not rejected as an unknown command.
+        with pytest.raises(binding.UnsupportedValueError, match="raw property writes"):
             await camera.do_command(
                 {"set_property_raw": {"name": "zoom_operation", "value": -1, "value_type": "0x2002"}}
             )

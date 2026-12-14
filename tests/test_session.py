@@ -15,10 +15,8 @@ import time
 import pytest
 
 from binding import (
-    BusyError,
     CameraError,
     CaptureTimeoutError,
-    ConfigurationError,
     DeviceInfo,
     NotConnectedError,
     UnsupportedValueError,
@@ -65,7 +63,7 @@ class TestConnect:
 
     def test_commands_fail_fast_while_disconnected(self, make_session):
         session = make_session(FakeCamera(present=False))
-        wait_until(lambda: session.device_status()["last_error"] is not None)
+        assert wait_until(lambda: session.device_status()["last_error"] is not None)
 
         started = time.monotonic()
         with pytest.raises(NotConnectedError) as exc:
@@ -99,7 +97,8 @@ class TestConnect:
 
     def test_repeated_failures_are_not_logged_repeatedly(self, make_session, logger):
         session = make_session(FakeCamera(present=False))
-        wait_until(lambda: session.device_status()["connect_attempts"] > 3)
+        # Backoff is 0.5s then 1s, so the third attempt lands at about 1.5s.
+        assert wait_until(lambda: session.device_status()["connect_attempts"] >= 3)
         warnings = [m for lvl, m in logger.lines if lvl == "warning"]
         # A camera that's simply unplugged retries forever; the log must not
         # fill with the same line.
