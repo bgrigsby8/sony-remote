@@ -568,9 +568,7 @@ class TestZoomTables:
         t = math.log(24 / 16) / math.log(35 / 16)
         assert mid[1] == pytest.approx(math.exp((1 - t) * math.log(1690) + t * math.log(354)))
 
-    def test_no_focal_length_or_no_tables_falls_back_to_the_flat_table(
-        self, zoomed, movie_session, fake
-    ):
+    def test_no_focal_length_falls_back_to_the_flat_table(self, zoomed, fake):
         session = zoomed(16)
         fake.power_zoom = False
         assert session._nudge_table() == (tuple(MEASURED_UNITS), None)

@@ -140,7 +140,9 @@ def test_module_logs_go_over_their_own_channel_not_the_parents():
         assert entry.logger_name == "rdk:component:camera/slc-test"
         assert entry.level == "INFO"
         assert entry.message.endswith("\thello world")
-        assert sender.stats["sent"] == 1
+        # The server records the entry before its reply gets back to the
+        # sender, so the count can trail the entry by a moment.
+        assert _wait_for(lambda: sender.stats["sent"] == 1)
         sdk_log_channel._close_shared()
 
 

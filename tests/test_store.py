@@ -72,11 +72,12 @@ class TestListing:
 
     def test_new_files_are_ordered_oldest_first(self, store):
         before = store.snapshot()
-        write(store, "DSC00002.ARW", age=1)
-        write(store, "DSC00001.ARW", age=2)
+        # Ages run against the names, so sorting by name would fail this.
+        write(store, "DSC00001.ARW", age=1)
+        write(store, "DSC00002.ARW", age=2)
         assert [os.path.basename(p) for p in store.new_files_since(before)] == [
-            "DSC00001.ARW",
             "DSC00002.ARW",
+            "DSC00001.ARW",
         ]
 
     def test_missing_directory_is_empty_not_an_error(self, tmp_path, logger):
