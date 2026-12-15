@@ -70,6 +70,10 @@ static const std::map<std::string, cr::CrDevicePropertyCode> kPropertyCodes = {
     {"iso_sensitivity", cr::CrDeviceProperty_IsoSensitivity},
     {"white_balance", cr::CrDeviceProperty_WhiteBalance},
     {"still_file_format", cr::CrDeviceProperty_FileType},
+    // How the RAW is packed (the body's "RAW File Type" menu). It sets the
+    // size of every still, and so how long the direct-to-host transfer that
+    // ends each capture takes.
+    {"raw_file_type", cr::CrDeviceProperty_RAW_FileCompressionType},
     {"exposure_program_mode", cr::CrDeviceProperty_ExposureProgramMode},
     {"focus_mode", cr::CrDeviceProperty_FocusMode},
     // Absolute focus. The body must support it (ILCE-7RM5 does) AND the lens
@@ -165,6 +169,18 @@ static const std::map<std::string, std::map<std::string, uint64_t>> kEnumValues 
          {"JPEG", cr::CrFileType_Jpeg},
          {"RAW_HEIF", cr::CrFileType_RawHeif},
          {"HEIF", cr::CrFileType_Heif},
+     }},
+    // Which of these a body offers varies: the ILCE-7RM5 has the three sized
+    // lossless types, older bodies the single unsized one.
+    {"raw_file_type",
+     {
+         {"Uncompressed", cr::CrRAWFile_Uncompression},
+         {"Compressed", cr::CrRAWFile_Compression},
+         {"Lossless", cr::CrRAWFile_LossLess},
+         {"LosslessS", cr::CrRAWFile_LossLessS},
+         {"LosslessM", cr::CrRAWFile_LossLessM},
+         {"LosslessL", cr::CrRAWFile_LossLessL},
+         {"CompressedHQ", cr::CrRAWFile_Compressed_HQ},
      }},
     {"focus_mode",
      {

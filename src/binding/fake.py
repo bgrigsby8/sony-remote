@@ -79,6 +79,12 @@ _DEFAULT_PROPERTIES: Dict[str, Dict[str, Any]] = {
     },
     "shutter_type": {"value": "Mechanical", "choices": ["Auto", "Mechanical", "Electronic"]},
     "still_file_format": {"value": "RAW", "choices": ["RAW", "RAW_JPEG", "JPEG"]},
+    # The A7R V's "RAW File Type" menu: it has the sized lossless types, not
+    # the single unsized one older bodies offer.
+    "raw_file_type": {
+        "value": "Uncompressed",
+        "choices": ["Uncompressed", "Compressed", "LosslessS", "LosslessM", "LosslessL"],
+    },
     "focus_mode": {"value": "MF", "choices": ["AF_S", "AF_C", "DMF", "MF"]},
     "focus_position": {"value": 128, "choices": []},
     # Real bodies boot owning their own settings; remote sets bounce until the

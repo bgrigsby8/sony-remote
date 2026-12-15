@@ -110,6 +110,21 @@ Used by `apply_on_connect`, `set_settings` and returned by `get_settings`.
 | `white_balance` | `auto`/`awb`, `daylight`/`sun`, `shade`, `cloudy`, `incandescent`/`tungsten`, `fluorescent`, `flash`/`strobe`, `underwater`, `color_temp`, `custom1` | `"flash"` |
 | `shutter_type` | `auto`, `mechanical`/`mech`, `electronic`/`silent` | `"mechanical"` |
 | `file_format` | `raw`, `raw+jpeg`, `jpeg`, `raw+heif`, `heif` | `"raw"` |
+| `raw_file_type` | `uncompressed`, `compressed`/`lossy`, `lossless`, `lossless_l`, `lossless_m`, `lossless_s`, `compressed_hq` | `"lossless_l"` |
+
+`raw_file_type` is the body's **RAW File Type** menu: how the RAW is packed,
+and so how big each still is. It matters for speed because stills are saved
+straight to the host, and a capture does not return until the file has
+arrived — a smaller RAW is a shorter capture. On the A7R V, `uncompressed` is
+about 120 MB a frame; `lossless_l` keeps all 61 MP and every bit of the image
+at roughly half that; `lossless_m` and `lossless_s` are also lossless but
+record fewer pixels (26 and 15 MP); `compressed` is Sony's lossy packing at
+full resolution. Which types exist depends on the body (the A7R V has the
+three sized lossless types, older bodies a single `lossless`), so a type the
+camera doesn't have is refused with the list it does. Leave the key out to
+keep whatever the camera's menu is set to. After changing it, take one shot
+and check that whatever develops the RAW downstream still reads it: Sony's
+lossless-compressed ARW needs a recent LibRaw.
 
 Anything the *lens or body* won't accept produces an `[unsupported_value]` error
 that lists what the camera says it does accept, in this same vocabulary — the
