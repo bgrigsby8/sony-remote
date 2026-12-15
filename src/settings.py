@@ -17,6 +17,7 @@ record for each one.
     iso            "auto"      -> 0x00FFFFFF
     white_balance  "flash"     -> "Flash"       (symbolic; the enum lives in C++)
     file_format    "raw+jpeg"  -> "RAW_JPEG"
+    raw_file_type  "lossless_l"-> "LosslessL"
     shutter_type   "mechanical"-> "Mechanical"
 
 The enum-valued settings stop at a symbolic string on purpose. Sony's
@@ -210,6 +211,25 @@ _FILE_FORMAT = {
     "heif": "HEIF",
 }
 
+# The body's "RAW File Type" menu. The sized lossless types keep the RAW
+# lossless but record fewer pixels at M and S (on the A7R V: 61, 26 and 15 MP);
+# "compressed" is Sony's lossy packing. Which ones exist depends on the body -
+# the camera's own list comes back in the error when it refuses one.
+_RAW_FILE_TYPE = {
+    "uncompressed": "Uncompressed",
+    "compressed": "Compressed",
+    "lossy": "Compressed",
+    "lossless": "Lossless",
+    "lossless_compressed": "Lossless",
+    "lossless_l": "LosslessL",
+    "lossless_large": "LosslessL",
+    "lossless_m": "LosslessM",
+    "lossless_medium": "LosslessM",
+    "lossless_s": "LosslessS",
+    "lossless_small": "LosslessS",
+    "compressed_hq": "CompressedHQ",
+}
+
 
 def _enum_encoder(name: str, table: Dict[str, str]) -> Callable[[Any], str]:
     def encode(value: Any) -> str:
@@ -294,6 +314,13 @@ SETTINGS: Dict[str, Setting] = {
             _enum_encoder("file_format", _FILE_FORMAT),
             _enum_decoder(_FILE_FORMAT),
             "one of " + ", ".join(sorted(set(_FILE_FORMAT))),
+        ),
+        Setting(
+            "raw_file_type",
+            "raw_file_type",
+            _enum_encoder("raw_file_type", _RAW_FILE_TYPE),
+            _enum_decoder(_RAW_FILE_TYPE),
+            "one of " + ", ".join(sorted(set(_RAW_FILE_TYPE))),
         ),
     )
 }

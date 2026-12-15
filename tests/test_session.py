@@ -184,6 +184,25 @@ class TestApplyOnConnect:
         assert fake.property_value("still_file_format") == "RAW"
         assert fake.property_value("shutter_type") == "Mechanical"
 
+    def test_apply_on_connect_sets_the_raw_file_type(self, make_session, fake):
+        session = make_session(fake, apply_on_connect={"raw_file_type": "lossless_l"})
+        assert wait_until(lambda: session.connected)
+        assert fake.property_value("raw_file_type") == "LosslessL"
+        assert session.get_settings()["raw_file_type"] == "lossless_l"
+        assert session.device_status()["apply_errors"] == []
+
+    def test_a_raw_file_type_the_body_lacks_is_reported_with_what_it_has(
+        self, make_session, fake
+    ):
+        # The fake is an A7R V: sized lossless types only, no unsized
+        # "lossless". The body still connects; the status says what it accepts.
+        session = make_session(fake, apply_on_connect={"raw_file_type": "lossless"})
+        assert wait_until(lambda: session.connected)
+        assert fake.property_value("raw_file_type") == "Uncompressed"
+        errors = session.device_status()["apply_errors"]
+        assert len(errors) == 1
+        assert "raw_file_type" in errors[0] and "lossless_l" in errors[0]
+
     def test_focus_near_far_nudges_and_clamps(self, make_session, fake):
         # The relative drive under emulated absolute focus: signed steps move
         # the (fake) lens, and driving into a stop clamps rather than errors -
@@ -806,6 +825,7 @@ class TestSettings:
             "white_balance": "auto",
             "shutter_type": "mechanical",
             "file_format": "raw",
+            "raw_file_type": "uncompressed",
         }
 
     def test_set_settings_round_trips(self, session):

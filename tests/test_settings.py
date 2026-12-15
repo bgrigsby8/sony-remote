@@ -126,6 +126,15 @@ class TestEnums:
             ("file_format", "raw+jpeg", "RAW_JPEG"),
             ("file_format", "RAW+JPEG", "RAW_JPEG"),
             ("file_format", "jpg", "JPEG"),
+            ("raw_file_type", "uncompressed", "Uncompressed"),
+            ("raw_file_type", "compressed", "Compressed"),
+            ("raw_file_type", "lossless", "Lossless"),
+            ("raw_file_type", "lossless_l", "LosslessL"),
+            ("raw_file_type", "Lossless-L", "LosslessL"),
+            ("raw_file_type", "lossless large", "LosslessL"),
+            ("raw_file_type", "lossless_m", "LosslessM"),
+            ("raw_file_type", "lossless_s", "LosslessS"),
+            ("raw_file_type", "compressed_hq", "CompressedHQ"),
         ],
     )
     def test_encode(self, key, value, symbolic):
@@ -135,6 +144,12 @@ class TestEnums:
         setting = settings_mod.SETTINGS["white_balance"]
         assert setting.decode("Flash") == "flash"
         assert setting.decode("Incandescent") == "incandescent"
+
+    def test_raw_file_type_decodes_to_the_short_word(self):
+        setting = settings_mod.SETTINGS["raw_file_type"]
+        assert setting.decode("LosslessL") == "lossless_l"
+        assert setting.decode("Lossless") == "lossless"
+        assert setting.decode("Compressed") == "compressed"
 
     def test_unknown_symbolic_value_passes_through_rather_than_failing(self):
         # Reading settings must never fail because the body reports a preset we
